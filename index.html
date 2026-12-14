@@ -57,6 +57,69 @@
       <legend>صورتك</legend>
       <label for="person">صورة كاملة لشخص واحد بالغ، واقف قصاد الكاميرا</label>
       <input type="file" id="person" name="person" accept="image/jpeg,image/png">
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قيس عليّ</title>
+<meta name="description" content="شوف اللبس عليك قبل ما تشتريه.">
+<style>
+  :root { --ink:#1b1b1b; --muted:#666; --line:#dcdcdc; --bg:#f7f7f5; --accent:#1b1b1b; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    line-height: 1.6; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 56px; }
+  h1 { font-size: 26px; margin: 4px 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  fieldset {
+    border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    padding: 14px; margin: 0 0 14px;
+  }
+  legend { font-weight: 600; padding: 0 6px; }
+  label { display: block; font-size: 15px; margin-bottom: 8px; }
+  input[type=file], input[type=text], input[type=url] {
+    width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; background: #fff; color: inherit;
+  }
+  input[type=url] { direction: ltr; text-align: left; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .or { text-align: center; color: var(--muted); font-size: 13px; margin: 12px 0; }
+  button {
+    width: 100%; padding: 16px; font: inherit; font-weight: 600; font-size: 17px;
+    border: 0; border-radius: 12px; background: var(--accent); color: #fff;
+    min-height: 56px;
+  }
+  button:disabled { opacity: .5; }
+  #status { min-height: 26px; margin: 16px 0 0; font-size: 15px; }
+  #status.error { color: #b00020; }
+  #result { margin-top: 16px; }
+  #result a { display: block; }
+  #result img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line); }
+  .ai { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  .preview { display: none; margin-top: 10px; max-width: 140px; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+  .preview.show { display: block; }
+  .consent { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 15px; }
+  .consent input[type=checkbox] {
+    width: 22px; height: 22px; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--accent);
+  }
+  .consent span { display: block; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 32px; }
+  footer p { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>قيس عليّ</h1>
+  <p class="lead">شوف اللبس عليك قبل ما تشتريه.</p>
+
+  <form id="form" novalidate>
+    <fieldset>
+      <legend>صورتك</legend>
+      <label for="person">صورة كاملة لشخص واحد بالغ، واقف قصاد الكاميرا</label>
+      <input type="file" id="person" name="person" accept="image/jpeg,image/png">
       <img class="preview" id="personPreview" alt="معاينة صورتك">
     </fieldset>
 
@@ -75,6 +138,14 @@
       <label for="title">مثال: جاكيت جينز قصير</label>
       <input type="text" id="title" name="title" maxlength="120" autocomplete="off">
       <p class="hint">الاسم بيساعد النتيجة تطلع أدق.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>الموافقة</legend>
+      <label class="consent" for="consent">
+        <input type="checkbox" id="consent" name="consent">
+        <span>أنا ١٨ سنة أو أكتر، والصورة دي بتاعتي أو لشخص موافق، وموافق إن الصور تتبعت لخدمة التجربة الافتراضية (Clothsy AI) عشان تعمل الصورة. الصور بتتشال بعد ٣٥ يوم على الأكثر.</span>
+      </label>
     </fieldset>
 
     <button type="submit" id="go">جرّب اللبس</button>
@@ -98,7 +169,11 @@
   var garmentInput = document.getElementById("garment");
   var urlInput = document.getElementById("garmentUrl");
   var titleInput = document.getElementById("title");
+  var consentInput = document.getElementById("consent");
   var personPreview = document.getElementById("personPreview");
+
+  var MAX_BYTES = 4 * 1024 * 1024;
+  var LONG_SIDE = 1600;
 
   function setStatus(text, isError) {
     statusEl.textContent = text;
@@ -119,6 +194,56 @@
     personPreview.src = URL.createObjectURL(file);
     personPreview.classList.add("show");
   });
+
+  // Phones take 5-12 MB photos and the API takes 4 MB. Shrinking to 1600 px and
+  // re-encoding as JPEG also drops the camera's EXIF, including the GPS tag.
+  // A white backdrop is painted first so a transparent PNG doesn't turn black.
+  function shrink(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, LONG_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) {
+          // If the browser can't encode it, send the original and let the
+          // server answer with its own message.
+          resolve(blob || file);
+        }, "image/jpeg", 0.88);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  }
+
+  function newRequestId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "req-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  // One network retry with the same body and the same requestId: the server
+  // sends that id as the Idempotency-Key, so a retry of the same click returns
+  // the same try-on instead of starting and paying for a second one.
+  async function postForm(body) {
+    try {
+      return await fetch("/api/tryon", { method: "POST", body: body });
+    } catch (err) {
+      await sleep(1200);
+      return await fetch("/api/tryon", { method: "POST", body: body });
+    }
+  }
 
   function showResult(url) {
     setStatus("النتيجة جاهزة.");
@@ -146,18 +271,33 @@
 
     if (!person) { setStatus("اختار صورتك الأول.", true); return; }
     if (!garment && !garmentUrl) { setStatus("ارفع صورة اللبس أو حط رابط.", true); return; }
+    if (!consentInput.checked) {
+      setStatus("لازم توافق على الشروط الأول قبل ما نرفع الصور.", true);
+      return;
+    }
 
     go.disabled = true;
-    setStatus("بنرفع الصور...");
+    setStatus("بنجهّز الصور...");
 
     try {
+      var personBlob = await shrink(person);
+      var garmentBlob = garment ? await shrink(garment) : null;
+
+      if (personBlob.size > MAX_BYTES || (garmentBlob && garmentBlob.size > MAX_BYTES)) {
+        setStatus("الصورة كبيرة. خليها أقل من ٤ ميجا.", true);
+        return;
+      }
+
+      setStatus("بنرفع الصور...");
+
       var body = new FormData();
-      body.append("person", person);
-      if (garment) body.append("garment", garment);
+      body.append("person", personBlob, "person.jpg");
+      if (garmentBlob) body.append("garment", garmentBlob, "garment.jpg");
       if (garmentUrl) body.append("garmentUrl", garmentUrl);
       if (titleInput.value.trim()) body.append("title", titleInput.value.trim());
+      body.append("requestId", newRequestId());
 
-      var startRes = await fetch("/api/tryon", { method: "POST", body: body });
+      var startRes = await postForm(body);
       var startData = await startRes.json().catch(function () { return {}; });
       if (!startRes.ok || !startData.id) {
         setStatus(startData.message || "حصلت مشكلة. جرّب تاني.", true);
