@@ -1,0 +1,5 @@
+# Never commit the API key or local dev secrets.
+.dev.vars
+.env
+node_modules/
+.DS_Store
